@@ -1,0 +1,32 @@
+name: render-paralel
+on: workflow_dispatch
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        i: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -oq render-berlian.zip
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: node render.mjs chunk ${{ matrix.i }} 10
+      - uses: actions/upload-artifact@v4
+        with: {name: "frames-${{ matrix.i }}", path: out}
+  gabung:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -oq render-berlian.zip
+      - uses: actions/download-artifact@v4
+        with: {pattern: "frames-*", path: out, merge-multiple: true}
+      - run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          if [ -f audio.mp3 ]; then A="-i audio.mp3 -c:a aac -shortest"; fi
+          ffmpeg -framerate 30 -i out/f_%05d.jpg $A -c:v libx264 -crf 19 -pix_fmt yuv420p video.mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: video-final, path: video.mp4}
